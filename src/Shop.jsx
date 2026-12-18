@@ -6,7 +6,7 @@ import { ShoppingCart, Plus, Minus, X, Search, Layers, Cog, Gamepad2, Home, Wand
 import { CATEGORIES, MATERIALS, TAG_LABELS, DISCOUNT_CODES, FAQS, SHOP_OPEN, SHIPPING_RATES, formatPrice, parseCartKey, colorLabel, personalizeLabel, isShopProduct, isReference } from "./shopData";
 import ProductIllustration from "./ProductIllustration";
 import { useProducts } from "./productStore";
-import { refKind, refPrefill, useReferences } from "./ReferenceGallery";
+import ReferenceGallery, { refKind, refPrefill, useReferences } from "./ReferenceGallery";
 import { EMAILJS_SERVICE_ID, EMAILJS_PUBLIC_KEY, SHOP_OWNER_EMAIL, EMAILJS_ORDER_TEMPLATE_ID } from "./emailConfig";
 
 const EMAILJS_TEMPLATE_ID = EMAILJS_ORDER_TEMPLATE_ID;
@@ -81,6 +81,7 @@ export default function Shop() {
   const [cart, setCart] = useState({});
   const [category, setCategory] = useState("alle"); // alle | deko | technik | spielzeug | personalisierbar
   const [onlyPers, setOnlyPers] = useState(false);
+  const [view, setView] = useState("produkte"); // "produkte" | "ersatzteile"
   const [query, setQuery] = useState("");
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutDone, setCheckoutDone] = useState(false);
@@ -190,6 +191,7 @@ export default function Shop() {
 
   const countProdukte = PRODUCTS.filter(isShopProduct).length;
   const countUmgesetzt = useReferences().length;
+  const showRef = view === "ersatzteile" && !query;
   const SUB_CATEGORIES = [
     ...CATEGORIES.filter((c) => !["individuell", "referenz"].includes(c.id)),
     { id: "personalisierbar", label: "Personalisierbar", icon: Wand2 },
@@ -832,13 +834,23 @@ export default function Shop() {
         <section id="produkte" style={{ maxWidth: 1080, margin: "0 auto", padding: "0 24px 8px", scrollMarginTop: 80 }}>
           <div className="sw-mode-grid">
             <button
-              className={`sw-mode-card ${!query ? "active" : ""}`}
-              onClick={() => { setQuery(""); }}
+              className={`sw-mode-card ${!showRef && !query ? "active" : ""}`}
+              onClick={() => { setQuery(""); setView("produkte"); }}
             >
               <span className="sw-mode-icon"><Package size={20} /></span>
               <span className="sw-mode-text">
                 <span className="sw-mode-title">Produkte</span>
                 <span className="sw-mode-sub">Direkt bestellen – vieles auch mit deinem Namen · {countProdukte} Artikel</span>
+              </span>
+            </button>
+            <button
+              className={`sw-mode-card ${showRef ? "active" : ""}`}
+              onClick={() => { setQuery(""); setView("ersatzteile"); }}
+            >
+              <span className="sw-mode-icon"><Wrench size={20} /></span>
+              <span className="sw-mode-text">
+                <span className="sw-mode-title">Ersatzteile</span>
+                <span className="sw-mode-sub">Schon gedruckte Teile für Kunden{countUmgesetzt > 0 ? ` · ${countUmgesetzt} Projekte` : ""}</span>
               </span>
             </button>
             <Link to="/anfrage" className="sw-mode-card" style={{ textDecoration: "none", color: "inherit" }}>
@@ -848,19 +860,10 @@ export default function Shop() {
                 <span className="sw-mode-sub">Ersatzteil, eigenes Modell oder Sonderwunsch – auf Anfrage</span>
               </span>
             </Link>
-            {countUmgesetzt > 0 && (
-              <Link to="/umgesetzt" className="sw-mode-card" style={{ textDecoration: "none", color: "inherit" }}>
-                <span className="sw-mode-icon"><Wrench size={20} /></span>
-                <span className="sw-mode-text">
-                  <span className="sw-mode-title">Schon gedruckt</span>
-                  <span className="sw-mode-sub">Ersatzteile & Projekte, die wir schon umgesetzt haben</span>
-                </span>
-              </Link>
-            )}
           </div>
 
           {/* Kategorie + Filter */}
-          {!query && (
+          {!query && !showRef && (
             <div className="sw-cat-bar">
               <div className="sw-select">
                 <span className="sw-select-icon">
@@ -901,7 +904,29 @@ export default function Shop() {
           )}
         </section>
 
+        {showRef && (
+          <section style={{ maxWidth: 1080, margin: "0 auto", padding: "20px 24px 80px" }}>
+            <div style={{ background: "#fff", color: "#2B2E4A", borderRadius: 16, padding: "22px 20px 6px", marginBottom: 16 }}>
+              {countUmgesetzt > 0 ? (
+                <ReferenceGallery />
+              ) : (
+                <p style={{ color: "#7A7A82", fontSize: 14, margin: "0 0 16px" }}>Hier erscheinen bald die ersten Ersatzteile, die wir schon gedruckt haben.</p>
+              )}
+            </div>
+            <div style={{ background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 14, padding: "20px 22px", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+              <div style={{ flex: 1, minWidth: 200 }}>
+                <p style={{ fontWeight: 600, margin: 0, fontFamily: "var(--font-display)" }}>Dein Ersatzteil ist nicht dabei?</p>
+                <p style={{ color: "var(--muted)", fontSize: 13.5, margin: "4px 0 0" }}>Schick uns ein Foto und die Maße – wir bauen es dir nach.</p>
+              </div>
+              <Link to="/anfrage" className="sw-add-btn" style={{ background: "var(--accent)", borderColor: "var(--accent)", textDecoration: "none" }}>
+                <Send size={14} /> Anfrage stellen
+              </Link>
+            </div>
+          </section>
+        )}
+
         {/* Produktgrid */}
+        {!showRef && (
         <section style={{ maxWidth: 1080, margin: "0 auto", padding: "20px 24px 80px" }}>
           {productsLoading ? (
             <p style={{ color: "var(--muted)", textAlign: "center", padding: "40px 0" }}>Produkte werden geladen …</p>
@@ -984,6 +1009,7 @@ export default function Shop() {
             </div>
           )}
         </section>
+        )}
 
         {/* Ersatzteil-Service */}
         {!query && (
