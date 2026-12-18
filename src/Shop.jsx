@@ -6,7 +6,7 @@ import { ShoppingCart, Plus, Minus, X, Search, Layers, Cog, Gamepad2, Home, Wand
 import { CATEGORIES, MATERIALS, TAG_LABELS, DISCOUNT_CODES, FAQS, SHOP_OPEN, SHIPPING_RATES, formatPrice, parseCartKey, colorLabel, personalizeLabel, isShopProduct, isReference } from "./shopData";
 import ProductIllustration from "./ProductIllustration";
 import { useProducts } from "./productStore";
-import { refKind, refPrefill } from "./ReferenceGallery";
+import { refKind, refPrefill, useReferences } from "./ReferenceGallery";
 import { EMAILJS_SERVICE_ID, EMAILJS_PUBLIC_KEY, SHOP_OWNER_EMAIL, EMAILJS_ORDER_TEMPLATE_ID } from "./emailConfig";
 
 const EMAILJS_TEMPLATE_ID = EMAILJS_ORDER_TEMPLATE_ID;
@@ -189,6 +189,7 @@ export default function Shop() {
   }, [category, onlyPers, query, loadedProducts]);
 
   const countProdukte = PRODUCTS.filter(isShopProduct).length;
+  const countUmgesetzt = useReferences().length;
   const SUB_CATEGORIES = [
     ...CATEGORIES.filter((c) => !["individuell", "referenz"].includes(c.id)),
     { id: "personalisierbar", label: "Personalisierbar", icon: Wand2 },
@@ -483,6 +484,7 @@ export default function Shop() {
           box-shadow: 0 6px 20px rgba(0,0,0,0.08);
           transition: border-color .15s, transform .15s;
         }
+        .sw-mode-grid:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr 1fr; }
         .sw-mode-card:hover { border-color: var(--accent-soft); transform: translateY(-1px); }
         .sw-mode-card.active { border-color: var(--accent); }
         .sw-mode-icon {
@@ -503,6 +505,8 @@ export default function Shop() {
           .sw-mode-icon { width: 38px; height: 38px; }
           .sw-mode-title { font-size: 15px; }
           .sw-mode-sub { font-size: 11.5px; }
+          .sw-mode-grid:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr; }
+          .sw-mode-grid > .sw-mode-card:nth-child(3) { grid-column: 1 / -1; flex-direction: row; align-items: center; }
         }
         .sw-launch-bar {
           background: linear-gradient(90deg, var(--accent-dark), var(--accent));
@@ -844,6 +848,15 @@ export default function Shop() {
                 <span className="sw-mode-sub">Ersatzteil, eigenes Modell oder Sonderwunsch – auf Anfrage</span>
               </span>
             </Link>
+            {countUmgesetzt > 0 && (
+              <Link to="/umgesetzt" className="sw-mode-card" style={{ textDecoration: "none", color: "inherit" }}>
+                <span className="sw-mode-icon"><Wrench size={20} /></span>
+                <span className="sw-mode-text">
+                  <span className="sw-mode-title">Schon gedruckt</span>
+                  <span className="sw-mode-sub">Ersatzteile & Projekte, die wir schon umgesetzt haben</span>
+                </span>
+              </Link>
+            )}
           </div>
 
           {/* Kategorie + Filter */}

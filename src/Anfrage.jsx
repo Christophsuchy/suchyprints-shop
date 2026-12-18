@@ -1,7 +1,6 @@
 import React, { useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowLeft, Upload, X, Send, Loader2, Check, FileBox, Image as ImageIcon } from "lucide-react";
-import ReferenceGallery, { refKind, refPrefill } from "./ReferenceGallery";
 
 const KINDS = ["Ersatzteil nach Foto oder Maß", "Eigenes 3D-Modell drucken (STL/3MF)", "Personalisiertes Geschenk", "Etwas anderes"];
 const MATERIALS = ["Egal / Empfehlung", "PLA", "PETG (robuster, hitzebeständiger)", "TPU (flexibel)"];
@@ -61,10 +60,6 @@ export default function Anfrage() {
   const [sent, setSent] = useState(false);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
   const formRef = useRef(null);
-  const pickReference = (p) => {
-    setF((x) => ({ ...x, kind: refKind(p), description: x.description.trim() ? x.description : refPrefill(p) }));
-    setTimeout(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-  };
   const total = files.reduce((s, x) => s + x.data.byteLength, 0);
 
   const addFiles = async (list) => {
@@ -158,7 +153,11 @@ export default function Anfrage() {
           @media (max-width: 600px) { .anf-steps { grid-template-columns: 1fr; } }
         `}</style>
 
-        {!sent && <ReferenceGallery onPick={pickReference} />}
+        {!sent && (
+          <p style={{ fontSize: 13.5, margin: "0 0 22px" }}>
+            <Link to="/umgesetzt" style={{ color: "#A85A32", fontWeight: 600 }}>Schon gedruckt: Beispiele ansehen →</Link>
+          </p>
+        )}
 
         {sent ? (
           <div style={{ ...card, textAlign: "center", padding: "36px 24px" }}>
