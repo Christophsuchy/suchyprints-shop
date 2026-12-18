@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import ShopPreview from "./ShopPreview";
 import { supabase } from "../supabaseClient";
-import { PRODUCTS as STATIC_PRODUCTS, CATEGORIES, MATERIALS, TAG_LABELS } from "../shopData";
+import { PRODUCTS as STATIC_PRODUCTS, STATIC_REFERENCES, CATEGORIES, MATERIALS, TAG_LABELS } from "../shopData";
 import { productToData, COLOR_SETS } from "../productStore";
 import { btn, btnDark, inp, card, lbl, euro } from "./ui";
 import { Pencil, Plus, Eye, EyeOff, Upload, X, Loader2, Save, Trash2, ChevronLeft, Download, GripVertical, Check } from "lucide-react";
@@ -89,8 +89,9 @@ function Editor({ row, onClose, onSaved, onDeleted }) {
   const save = async () => {
     setErr("");
     if (!d.name?.trim()) return setErr("Bitte einen Namen eingeben.");
-    const price = Number(String(d.price).replace(",", "."));
-    if (!(price > 0)) return setErr("Bitte einen gültigen Preis eingeben.");
+    const isRefItem = d.category === "referenz";
+    const price = Number(String(d.price ?? "").replace(",", ".")) || 0;
+    if (!isRefItem && !(price > 0)) return setErr("Bitte einen gültigen Preis eingeben.");
     const data = { ...d, name: d.name.trim(), price };
     if (!data.tag) delete data.tag;
     if (!data.colorSet) { data.colorSet = null; delete data.colorCount; } else data.colorCount = Number(data.colorCount) || 1;
@@ -123,7 +124,7 @@ function Editor({ row, onClose, onSaved, onDeleted }) {
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
           <div style={{ gridColumn: "1 / -1" }}><label style={lbl}>Name</label><input value={d.name || ""} onChange={(e) => set("name", e.target.value)} style={inp} /></div>
-          <div><label style={lbl}>Preis (€)</label><input value={d.price ?? ""} onChange={(e) => set("price", e.target.value)} inputMode="decimal" style={inp} /></div>
+          <div><label style={lbl}>Preis (€){d.category === "referenz" ? " – bei Ersatzteilen nicht nötig" : ""}</label><input value={d.price ?? ""} onChange={(e) => set("price", e.target.value)} inputMode="decimal" style={inp} /></div>
           <div>
             <label style={lbl}>Status</label>
             <select value={st.id} onChange={(e) => { const s = STATUS.find((x) => x.id === e.target.value); setD((x) => ({ ...x, inStock: s.inStock, comingSoon: s.comingSoon })); }} style={inp}>
@@ -229,6 +230,11 @@ export default function ProductsAdmin() {
   const [err, setErr] = useState("");
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [tab, setTab] = useState("produkte"); // "produkte" | "ersatzteile"
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
+  const isRefRow = (r) => r.data?.category === "referenz";
+  const inTab = (r) => (tabRef.current === "ersatzteile") === isRefRow(r);
 
   const load = async () => {
     const { data, error } = await supabase.from("products").select("*").order("sort", { ascending: true });
@@ -241,6 +247,21 @@ export default function ProductsAdmin() {
   const importStatic = async () => {
     setBusy(true);
     const payload = STATIC_PRODUCTS.map((p, i) => ({ id: p.id, data: productToData(p), sort: (i + 1) * 10, active: true }));
+    const { error } = await supabase.from("products").upsert(payload);
+    setBusy(false);
+    if (error) return setErr("Übernehmen fehlgeschlagen: " + error.message);
+    load();
+  };
+  const missingRefs = STATIC_REFERENCES.filter((p) => !(rows || []).some((r) => r.id === p.id));
+  const importRefs = async () => {
+    setBusy(true);
+    const top = Math.max(0, ...(rows || []).map((r) => r.sort || 0));
+    const payload = missingRefs.map((p, i) => ({
+      id: p.id,
+      data: { ...productToData(p), category: "referenz", price: 0, inStock: false, comingSoon: true },
+      sort: top + (i + 1) * 10,
+      active: true,
+    }));
     const { error } = await supabase.from("products").upsert(payload);
     setBusy(false);
     if (error) return setErr("Übernehmen fehlgeschlagen: " + error.message);
@@ -271,7 +292,8 @@ export default function ProductsAdmin() {
     const onMove = (ev) => {
       const y = ev.clientY;
       const current = rowsRef.current;
-      const from = current.findIndex((r) => r.id === id);
+      const sub = current.filter(inTab);
+      const from = sub.findIndex((r) => r.id === id);
       const els = [...(listRef.current?.querySelectorAll("[data-row]") || [])];
       // Einfügeposition = Anzahl der anderen Zeilen, deren Mitte oberhalb des Zeigers liegt
       let to = 0;
@@ -281,9 +303,11 @@ export default function ProductsAdmin() {
         if (b.top + b.height / 2 < y) to += 1;
       });
       if (to !== from) {
-        const next = [...current];
-        const [m] = next.splice(from, 1);
-        next.splice(to, 0, m);
+        const reordered = [...sub];
+        const [m] = reordered.splice(from, 1);
+        reordered.splice(to, 0, m);
+        let k = 0;
+        const next = current.map((r) => (inTab(r) ? reordered[k++] : r));
         rowsRef.current = next;
         setRows(next);
       }
@@ -307,7 +331,7 @@ export default function ProductsAdmin() {
   const create = () => {
     const max = Math.max(0, ...rows.map((r) => Number(String(r.id).replace(/\D/g, "")) || 0), ...STATIC_PRODUCTS.map((p) => Number(p.id.replace(/\D/g, "")) || 0));
     const sort = Math.max(0, ...rows.map((r) => r.sort || 0)) + 10;
-    setEditing({ id: `p${max + 1}`, sort, active: false, data: { name: "", price: "", category: "deko", material: "PLA", hue: "#A85A32", inStock: false, comingSoon: true, description: "" } });
+    setEditing({ id: `p${max + 1}`, sort, active: false, data: { name: "", price: "", category: tab === "ersatzteile" ? "referenz" : "deko", material: "PLA", hue: "#A85A32", inStock: false, comingSoon: true, description: "" } });
   };
 
   if (editing) {
@@ -329,17 +353,35 @@ export default function ProductsAdmin() {
         </div>
       ) : (
         <>
+          <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+            {[["produkte", "Produkte", rows.filter((r) => !isRefRow(r)).length], ["ersatzteile", "Ersatzteile", rows.filter(isRefRow).length]].map(([id, label, n]) => (
+              <button key={id} type="button" onClick={() => setTab(id)} aria-pressed={tab === id}
+                style={{ padding: "8px 16px", borderRadius: 999, fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit",
+                  background: tab === id ? "#1F2937" : "#fff", color: tab === id ? "#fff" : "#1F2937", border: "1px solid " + (tab === id ? "#1F2937" : "#D3D7DD") }}>
+                {label} <span style={{ opacity: 0.7, fontWeight: 400 }}>({n})</span>
+              </button>
+            ))}
+          </div>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, gap: 8, flexWrap: "wrap" }}>
             <span style={{ fontSize: 13, color: "#6B7280" }}>
-              {rows.filter((r) => r.active).length} sichtbar · {rows.length} gesamt · zum Sortieren am <GripVertical size={12} style={{ verticalAlign: "-2px" }} /> ziehen
+              {rows.filter((r) => inTab(r) && r.active).length} sichtbar · {rows.filter(inTab).length} gesamt · zum Sortieren am <GripVertical size={12} style={{ verticalAlign: "-2px" }} /> ziehen
               {saveState === "saving" && <span style={{ marginLeft: 8 }}><Loader2 size={12} style={{ verticalAlign: "-2px" }} /> speichert…</span>}
               {saveState === "saved" && <span style={{ marginLeft: 8, color: "#27500A" }}><Check size={12} style={{ verticalAlign: "-2px" }} /> gespeichert</span>}
             </span>
-            <button onClick={create} style={btnDark}><Plus size={14} /> Neues Produkt</button>
+            <button onClick={create} style={btnDark}><Plus size={14} /> {tab === "ersatzteile" ? "Neues Ersatzteil" : "Neues Produkt"}</button>
           </div>
           <div className="pa-layout" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 360px)", gap: 16, alignItems: "start" }}>
             <div ref={listRef} style={{ display: "flex", flexDirection: "column", gap: 8, userSelect: dragId ? "none" : undefined }}>
-              {rows.map((r) => {
+              {tab === "ersatzteile" && missingRefs.length > 0 && (
+                <div style={{ ...card, padding: "12px 14px", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                  <span style={{ flex: 1, minWidth: 180, fontSize: 13.5 }}>Fest eingebaute Ersatzteile ({missingRefs.map((p) => p.name).join(", ")}) sind noch nicht in der Liste.</span>
+                  <button onClick={importRefs} disabled={busy} style={btnDark}>{busy ? <Loader2 size={14} /> : <Download size={14} />} In die Liste übernehmen</button>
+                </div>
+              )}
+              {rows.filter(inTab).length === 0 && (
+                <p style={{ color: "#6B7280", fontSize: 13.5, margin: "8px 0" }}>{tab === "ersatzteile" ? "Noch keine Ersatzteile – mit „Neues Ersatzteil“ das erste anlegen." : "Keine Produkte."}</p>
+              )}
+              {rows.filter(inTab).map((r) => {
                 const d = r.data || {};
                 const st = statusOf(d);
                 const dragging = dragId === r.id;
@@ -358,7 +400,7 @@ export default function ProductsAdmin() {
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <p style={{ margin: 0, fontWeight: 600, fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{d.name}</p>
                       <p style={{ margin: "2px 0 0", fontSize: 12.5, color: "#6B7280", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                        {euro(d.price)} · <span style={{ background: st.bg, color: st.color, borderRadius: 999, padding: "1px 8px" }}>{st.label.replace(" (bestellbar)", "")}</span>{!r.active && " · ausgeblendet"}
+                        {d.category === "referenz" ? "Ersatzteil" : euro(d.price)} · <span style={{ background: st.bg, color: st.color, borderRadius: 999, padding: "1px 8px" }}>{st.label.replace(" (bestellbar)", "")}</span>{!r.active && " · ausgeblendet"}
                       </p>
                     </div>
                     <div style={{ display: "flex", gap: 4 }}>
